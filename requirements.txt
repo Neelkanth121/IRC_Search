@@ -4,8 +4,9 @@ langchain-community
 pypdf
 pymupdf
 sentence-transformers
-faiss-cpu
 chromadb
 langchain-groq
 python-dotenv
 langchain-groq>=0.0.9
+langsmith
+google-genai
