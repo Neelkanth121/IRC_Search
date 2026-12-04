@@ -6,8 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+from groq import Groq
 from langsmith import Client
 
 from src.retrivel_pipeline.Retrieval import RetrievalEngine
@@ -26,7 +25,7 @@ EXPERIMENT_PREFIX = os.getenv(
     "EVAL_EXPERIMENT_PREFIX",
     "irc-rag-retrieval",
 )
-JUDGE_MODEL = os.getenv("GEMINI_JUDGE_MODEL", "gemini-3.6-flash")
+JUDGE_MODEL = os.getenv("GROQ_JUDGE_MODEL", "openai/gpt-oss-120b")
 TOP_K = int(os.getenv("RAG_TOP_K", "5"))
 
 if TOP_K < 1:
@@ -224,7 +223,7 @@ def build_retrieval_target():
 # Gemini LLM-as-judge evaluator
 # ---------------------------------------------------------------------
 
-def build_retrieval_evaluator(gemini_client):
+def build_retrieval_evaluator(groq_client):
     """Create an evaluator that returns recall@k and precision@k."""
 
     def score_retrieval(
@@ -259,25 +258,25 @@ RETRIEVED CHUNKS (configured k={TOP_K}; indexes are 1-based):
 {numbered_chunks}
 """
 
-        response = gemini_client.models.generate_content(
+        response = groq_client.chat.completions.create(
             model=JUDGE_MODEL,
-            contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=JUDGE_SYSTEM_PROMPT,
-                temperature=0,
-                response_mime_type="application/json",
-            ),
+            messages=[
+                {"role": "system", "content": JUDGE_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            response_format={"type": "json_object"},
+            temperature=0,
         )
 
-        response_text = response.text
+        response_text = response.choices[0].message.content
         if not response_text:
-            raise ValueError("The Gemini judge returned an empty response.")
+            raise ValueError("The Groq judge returned an empty response.")
 
         try:
             judgment = json.loads(response_text)
         except json.JSONDecodeError as exc:
             raise ValueError(
-                "The Gemini judge did not return valid JSON."
+                "The Groq judge did not return valid JSON."
             ) from exc
 
         claims = judgment.get("claims", [])
@@ -285,14 +284,14 @@ RETRIEVED CHUNKS (configured k={TOP_K}; indexes are 1-based):
 
         if not isinstance(claims, list) or not claims:
             raise ValueError(
-                "The Gemini judge returned no claims from the reference "
+                "The Groq judge returned no claims from the reference "
                 "answer; recall@k cannot be calculated. Check the reference "
                 "answer and judge response."
             )
 
         if not isinstance(chunk_judgments, list):
             raise ValueError(
-                "The Gemini judge returned an invalid chunk_relevance value."
+                "The Groq judge returned an invalid chunk_relevance value."
             )
 
         # Recall@k = supported reference-answer claims / all claims.
@@ -301,7 +300,7 @@ RETRIEVED CHUNKS (configured k={TOP_K}; indexes are 1-based):
         ]
         if not valid_claims:
             raise ValueError(
-                "The Gemini judge returned no valid claim objects; "
+                "The Groq judge returned no valid claim objects; "
                 "recall@k cannot be calculated."
             )
 
@@ -355,17 +354,12 @@ RETRIEVED CHUNKS (configured k={TOP_K}; indexes are 1-based):
 # ---------------------------------------------------------------------
 
 def main() -> None:
-    gemini_api_key = (
-        os.getenv("GOOGLE_API_KEY")
-        or os.getenv("GEMINI_API_KEY")
-    )
+    groq_api_key = os.getenv("GROQ_API_KEY_JUDGEMENT")
     langsmith_api_key = os.getenv("LANGSMITH_API_KEY")
 
     missing_variables = []
-    if not gemini_api_key:
-        missing_variables.append(
-            "GOOGLE_API_KEY or GEMINI_API_KEY"
-        )
+    if not groq_api_key:
+        missing_variables.append("GROQ_API_KEY_JUDGEMENT")
     if not langsmith_api_key:
         missing_variables.append("LANGSMITH_API_KEY")
 
@@ -375,7 +369,7 @@ def main() -> None:
             + ", ".join(missing_variables)
         )
 
-    gemini_client = genai.Client(api_key=gemini_api_key)
+    groq_client = Groq(api_key=groq_api_key)
     langsmith_client = Client(api_key=langsmith_api_key)
 
     ensure_langsmith_dataset(langsmith_client)
@@ -384,7 +378,7 @@ def main() -> None:
         build_retrieval_target(),
         data=DATASET_NAME,
         evaluators=[
-            build_retrieval_evaluator(gemini_client),
+            build_retrieval_evaluator(groq_client),
         ],
         experiment_prefix=EXPERIMENT_PREFIX,
         metadata={
@@ -395,7 +389,7 @@ def main() -> None:
             ),
         },
         description=(
-            "IRC retrieval evaluation using Gemini to judge reference-answer "
+            "IRC retrieval evaluation using Groq to judge reference-answer "
             "claims and retrieved-chunk relevance."
         ),
     )

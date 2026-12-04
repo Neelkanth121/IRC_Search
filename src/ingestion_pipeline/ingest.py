@@ -41,7 +41,7 @@ def main(data_dir: str = "data"):
     # 4. Store documents and embeddings in ChromaDB
     print("\n=== Saving to ChromaDB vector store ===")
 
-    store = VectorStore()
+    store = VectorStore(collection_name="irc_clause_chunks")
     store.add_documents(chunks, embeddings)
 
     # 5. Display ingestion summary

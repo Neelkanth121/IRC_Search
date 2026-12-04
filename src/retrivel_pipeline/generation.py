@@ -70,7 +70,22 @@ def format_context(results: List[Dict[str, Any]]) -> str:
         )
 
         content = result["content"].replace("\n", " ").strip()
-        context_parts.append(f"[{source}]: {content}")
+        clause = metadata.get("clause_number", "")
+        page_start = metadata.get("page_start", -1)
+        page_end = metadata.get("page_end", -1)
+
+        page_reference = ""
+        if page_start != -1:
+            page_reference = (
+                f"p. {page_start}"
+                if page_start == page_end
+                else f"pp. {page_start}-{page_end}"
+            )
+
+        citation = " | ".join(
+            value for value in (source, clause, page_reference) if value
+        )
+        context_parts.append(f"[{citation}]: {content}")
 
     return "\n".join(context_parts)
 

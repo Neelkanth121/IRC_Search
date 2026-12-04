@@ -9,7 +9,7 @@ class RetrievalEngine:
     """Retrieves relevant document chunks from ChromaDB."""
 
     def __init__(self, store: VectorStore | None = None, embedder: EmbeddingPipeline | None = None, top_k: int = 6):
-        self.store = store if store is not None else VectorStore()
+        self.store = store if store is not None else VectorStore(collection_name="irc_clause_chunks")
         self.embedder = embedder if embedder is not None else EmbeddingPipeline()
         self.top_k = top_k
 

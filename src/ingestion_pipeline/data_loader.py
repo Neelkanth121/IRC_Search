@@ -17,9 +17,27 @@ def load_all_documents(data_dir: str) -> List[Document]:
 
     for pdf_file in pdf_files:
         try:
-            loaded_docs = PyMuPDFLoader(str(pdf_file)).load()
-            print(f"Loaded {len(loaded_docs)} pages from {pdf_file}")
-            documents.extend(loaded_docs)
+            loaded_pages = PyMuPDFLoader(str(pdf_file)).load()
+
+            page_texts = []
+            for page in loaded_pages:
+                page_number = int(page.metadata.get("page", 0)) + 1
+                page_texts.append(
+                    f"[[PAGE: {page_number}]]\n{page.page_content}"
+                )
+
+            if page_texts:
+                documents.append(
+                    Document(
+                        page_content="\n\n".join(page_texts),
+                        metadata={
+                            "source": str(pdf_file),
+                            "file_type": "pdf",
+                        },
+                    )
+                )
+
+            print(f"Loaded {len(loaded_pages)} pages from {pdf_file}")
         except Exception as e:
             print(f"Error loading PDF {pdf_file}: {e}")
 
